@@ -1,0 +1,19 @@
+{
+  "metadata": [{"schema_version": "1.1.0", "model_name": "YOLOv8n (EdgeFirst int8)", "model_version": "1", "model_task": "object_detection", "framework": "tflite"}],
+  "inputs": [{"name": "images:0", "shape": [1, 640, 640, 3], "dtype": "uint8"}],
+  "outputs": [
+    {"name": "logical_boxes:0", "shape": [1, 4, 8400], "dtype": "int8"},
+    {"name": "PartitionedCall/model_22/tf.math.sigmoid_57/Sigmoid:0", "shape": [1, 80, 8400], "dtype": "int8"}
+  ],
+  "preprocessing": [{"input_name": "images:0", "expects_type": "image", "steps": [
+    {"step": "resize_image", "params": {"height": 640, "width": 640, "method": "bilinear"}},
+    {"step": "format", "params": {"target_dtype": "uint8", "color_space": "RGB", "data_layout": "NHWC"}}]}],
+  "postprocessing": [{"output_name": "detections", "interpretation": "detection_boxes_scores_classes",
+    "source_tensors": ["logical_boxes:0", "PartitionedCall/model_22/tf.math.sigmoid_57/Sigmoid:0"],
+    "coordinate_format": "normalized_cx_cy_w_h",
+    "steps": [
+      {"step": "filter_by_score", "params": {"threshold": 0.25, "score_tensor": "PartitionedCall/model_22/tf.math.sigmoid_57/Sigmoid:0"}},
+      {"step": "decode_boxes", "params": {"box_tensor": "logical_boxes:0"}},
+      {"step": "apply_nms", "params": {"iou_threshold": 0.45}},
+      {"step": "map_labels", "params": {}}]}]
+}

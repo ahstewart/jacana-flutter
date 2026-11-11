@@ -1,0 +1,10 @@
+{
+  "metadata": [{"schema_version": "1.1.0", "model_name": "GPT-2", "model_version": "1", "model_task": "text_generation", "framework": "tflite"}],
+  "inputs": [{"name": "input_1", "shape": [1, 64], "dtype": "int32"}],
+  "outputs": [{"name": "Identity", "shape": [1, 64, 50257], "dtype": "float32"}],
+  "preprocessing": [{"input_name": "input_1", "expects_type": "text", "steps": [
+    {"step": "tokenize", "params": {"max_length": 64, "padding": true, "truncation": true, "add_special_tokens": true}}]}],
+  "postprocessing": [{"output_name": "generated_text", "interpretation": "text_generation", "source_tensors": ["Identity"], "steps": [
+    {"step": "generate", "params": {"mode": "autoregressive", "max_new_tokens": 24, "temperature": 1.0, "do_sample": false, "eos_token_id": 50256, "repetition_penalty": 1.3}},
+    {"step": "decode_tokens", "params": {"skip_special_tokens": true}}]}]
+}

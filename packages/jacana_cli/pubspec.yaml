@@ -1,0 +1,26 @@
+name: jacana_cli
+description: >-
+  Headless runner for Jacana pipelines. Executes a model + pipeline config with
+  the same engine the app uses (jacana_pipeline) on the LiteRT C runtime, so a
+  config can be verified without a phone.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+
+executables:
+  jacana: jacana
+
+dependencies:
+  args: ^2.5.0
+  ffi: ^2.1.0
+  image: ^4.5.4
+  jacana_pipeline:
+    path: ../jacana_pipeline
+  path: ^1.9.0
+  yaml: ^3.1.2
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0

@@ -1,0 +1,10 @@
+{
+  "metadata": [{"schema_version": "1.1.0", "model_name": "DeepLabV3 ResNet50 (w8a8)", "model_version": "1", "model_task": "semantic_segmentation", "framework": "tflite"}],
+  "inputs": [{"name": "image", "shape": [1, 520, 520, 3], "dtype": "uint8"}],
+  "outputs": [{"name": "mask", "shape": [1, 520, 520], "dtype": "uint8"}],
+  "preprocessing": [{"input_name": "image", "expects_type": "image", "steps": [
+    {"step": "resize_image", "params": {"height": 520, "width": 520, "method": "bilinear"}},
+    {"step": "format", "params": {"target_dtype": "uint8", "color_space": "RGB", "data_layout": "NHWC"}}]}],
+  "postprocessing": [{"output_name": "segmentation_mask", "interpretation": "segmentation_mask", "source_tensors": ["mask"],
+    "steps": [{"step": "decode_segmentation_mask", "params": {"num_classes": 21, "color_map": "pascal_voc"}}]}]
+}
