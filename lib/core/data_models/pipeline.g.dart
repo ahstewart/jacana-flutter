@@ -7,26 +7,21 @@ part of 'pipeline.dart';
 // **************************************************************************
 
 Pipeline _$PipelineFromJson(Map<String, dynamic> json) => Pipeline(
-  metadata:
-      (json['metadata'] as List<dynamic>)
-          .map((e) => ModelMetadata.fromJson(e as Map<String, dynamic>))
-          .toList(),
-  inputs:
-      (json['inputs'] as List<dynamic>)
-          .map((e) => IO.fromJson(e as Map<String, dynamic>))
-          .toList(),
-  outputs:
-      (json['outputs'] as List<dynamic>)
-          .map((e) => IO.fromJson(e as Map<String, dynamic>))
-          .toList(),
-  preprocessing:
-      (json['preprocessing'] as List<dynamic>)
-          .map((e) => ProcessingBlock.fromJson(e as Map<String, dynamic>))
-          .toList(),
-  postprocessing:
-      (json['postprocessing'] as List<dynamic>)
-          .map((e) => ProcessingBlock.fromJson(e as Map<String, dynamic>))
-          .toList(),
+  metadata: (json['metadata'] as List<dynamic>)
+      .map((e) => ModelMetadata.fromJson(e as Map<String, dynamic>))
+      .toList(),
+  inputs: (json['inputs'] as List<dynamic>)
+      .map((e) => IO.fromJson(e as Map<String, dynamic>))
+      .toList(),
+  outputs: (json['outputs'] as List<dynamic>)
+      .map((e) => IO.fromJson(e as Map<String, dynamic>))
+      .toList(),
+  preprocessing: (json['preprocessing'] as List<dynamic>)
+      .map((e) => ProcessingBlock.fromJson(e as Map<String, dynamic>))
+      .toList(),
+  postprocessing: (json['postprocessing'] as List<dynamic>)
+      .map((e) => ProcessingBlock.fromJson(e as Map<String, dynamic>))
+      .toList(),
 );
 
 Map<String, dynamic> _$PipelineToJson(Pipeline instance) => <String, dynamic>{
@@ -38,23 +33,14 @@ Map<String, dynamic> _$PipelineToJson(Pipeline instance) => <String, dynamic>{
 };
 
 ModelMetadata _$ModelMetadataFromJson(Map<String, dynamic> json) {
-  $checkKeys(
-    json,
-    requiredKeys: const [
-      'schema_version',
-      'model_name',
-      'model_task',
-      'framework',
-      'source_repository',
-    ],
-  );
+  $checkKeys(json, requiredKeys: const ['model_name', 'model_task']);
   return ModelMetadata(
-    schema_version: json['schema_version'] as String,
+    schema_version: json['schema_version'] as String? ?? '1.0.0',
     model_name: json['model_name'] as String,
     model_version: json['model_version'] as String? ?? '',
     model_task: json['model_task'] as String,
-    framework: json['framework'] as String,
-    source_repository: json['source_repository'] as String,
+    framework: json['framework'] as String? ?? 'tflite',
+    source_repository: json['source_repository'] as String? ?? '',
   );
 }
 
@@ -100,6 +86,7 @@ ProcessingBlock _$ProcessingBlockFromJson(Map<String, dynamic> json) =>
               ?.map((e) => e as String)
               .toList() ??
           [],
+      coordinate_format: json['coordinate_format'] as String?,
       steps:
           (json['steps'] as List<dynamic>?)
               ?.map((e) => ProcessingStep.fromJson(e as Map<String, dynamic>))
@@ -114,6 +101,7 @@ Map<String, dynamic> _$ProcessingBlockToJson(ProcessingBlock instance) =>
       'expects_type': instance.expects_type,
       'interpretation': instance.interpretation,
       'source_tensors': instance.source_tensors,
+      'coordinate_format': instance.coordinate_format,
       'steps': instance.steps,
     };
 
@@ -121,7 +109,7 @@ ProcessingStep _$ProcessingStepFromJson(Map<String, dynamic> json) {
   $checkKeys(json, requiredKeys: const ['step']);
   return ProcessingStep(
     step: json['step'] as String,
-    params: json['params'] as Map<String, dynamic>,
+    params: json['params'] as Map<String, dynamic>? ?? {},
   );
 }
 

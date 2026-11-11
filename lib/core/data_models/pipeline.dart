@@ -33,7 +33,7 @@ class Pipeline {
 @JsonSerializable()
 class ModelMetadata {
   // metadata fields in YAML
-  @JsonKey(required: true)
+  @JsonKey(defaultValue: '1.0.0')
   final String schema_version;
   @JsonKey(required: true)
   final String model_name;
@@ -41,9 +41,10 @@ class ModelMetadata {
   final String model_version;
   @JsonKey(required: true)
   final String model_task;
-  @JsonKey(required: true)
+  @JsonKey(defaultValue: 'tflite')
   final String framework;
-  @JsonKey(required: true)
+  // Optional in pipeline_schema.py (dumped as null when absent).
+  @JsonKey(defaultValue: '')
   final String source_repository;
 
   ModelMetadata({
@@ -98,6 +99,8 @@ class ProcessingBlock {
   final String interpretation;
   @JsonKey(defaultValue: [])
   final List<String> source_tensors;
+  // Detection blocks only, e.g. 'normalized_ymin_xmin_ymax_xmax'.
+  final String? coordinate_format;
   @JsonKey(defaultValue: [])
   final List<ProcessingStep> steps;
 
@@ -107,6 +110,7 @@ class ProcessingBlock {
     required this.expects_type,
     required this.interpretation,
     required this.source_tensors,
+    this.coordinate_format,
     required this.steps,
   });
 
@@ -121,6 +125,7 @@ class ProcessingStep {
   // processing step fields in YAML
   @JsonKey(required: true)
   final String step;
+  @JsonKey(defaultValue: <String, dynamic>{})
   final Map<String, dynamic> params;
 
   ProcessingStep({required this.step, required this.params});

@@ -1319,6 +1319,29 @@ class _VersionTileState extends ConsumerState<_VersionTile> {
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
+            if (widget.version.isExperimental) ...[
+              const SizedBox(height: 8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.science_outlined,
+                    size: 14,
+                    color: Theme.of(context).colorScheme.tertiary,
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      'Experimental — this pipeline has not been verified yet '
+                      'and may produce wrong results or fail to run.',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: Theme.of(context).colorScheme.tertiary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
