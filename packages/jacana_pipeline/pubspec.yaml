@@ -1,0 +1,18 @@
+name: jacana_pipeline
+description: >-
+  Pure-Dart implementation of the Jacana pipeline steps (pre/post-processing).
+  No Flutter or TFLite dependency, so it runs in the app, in jacana-cli, and in
+  plain `dart test`.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  image: ^4.5.4
+  unorm_dart: ^0.3.3
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0

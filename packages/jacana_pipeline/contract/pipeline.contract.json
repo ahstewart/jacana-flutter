@@ -1,0 +1,1564 @@
+{
+  "catalog_tasks": [
+    "image_classification",
+    "object_detection",
+    "text_generation",
+    "image_to_text"
+  ],
+  "coordinate_formats": [
+    "normalized_ymin_xmin_ymax_xmax",
+    "normalized_xmin_ymin_xmax_ymax",
+    "normalized_cx_cy_w_h",
+    "pixel_ymin_xmin_ymax_xmax",
+    "pixel_xmin_ymin_xmax_ymax",
+    "pixel_cx_cy_w_h"
+  ],
+  "dtypes": [
+    "float32",
+    "uint8",
+    "int8",
+    "int32",
+    "int64"
+  ],
+  "input_type_by_task": {
+    "automatic_speech_recognition": "audio",
+    "image_classification": "image",
+    "image_to_text": "image",
+    "object_detection": "image",
+    "semantic_segmentation": "image",
+    "text_generation": "text",
+    "text_to_image": "text"
+  },
+  "input_types": [
+    "image",
+    "audio",
+    "text"
+  ],
+  "interpretations": [
+    "classification_logits",
+    "classification_scores",
+    "classification_probabilities",
+    "detection_boxes_scores_classes",
+    "segmentation_mask",
+    "text_generation",
+    "image_to_text",
+    "speech_recognition",
+    "generated_image"
+  ],
+  "interpretations_by_task": {
+    "automatic_speech_recognition": [
+      "speech_recognition"
+    ],
+    "image_classification": [
+      "classification_logits",
+      "classification_scores",
+      "classification_probabilities"
+    ],
+    "image_to_text": [
+      "image_to_text"
+    ],
+    "object_detection": [
+      "detection_boxes_scores_classes"
+    ],
+    "semantic_segmentation": [
+      "segmentation_mask"
+    ],
+    "text_generation": [
+      "text_generation"
+    ],
+    "text_to_image": [
+      "generated_image"
+    ]
+  },
+  "json_schema": {
+    "$defs": {
+      "ApplyActivationParams": {
+        "additionalProperties": false,
+        "properties": {
+          "function": {
+            "enum": [
+              "softmax",
+              "sigmoid",
+              "relu"
+            ],
+            "title": "Function",
+            "type": "string"
+          }
+        },
+        "required": [
+          "function"
+        ],
+        "title": "ApplyActivationParams",
+        "type": "object"
+      },
+      "ApplyActivationStep": {
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "$ref": "#/$defs/ApplyActivationParams"
+          },
+          "step": {
+            "const": "apply_activation",
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "params"
+        ],
+        "title": "ApplyActivationStep",
+        "type": "object"
+      },
+      "ApplyNMSParams": {
+        "additionalProperties": false,
+        "properties": {
+          "box_tensor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Box Tensor"
+          },
+          "iou_threshold": {
+            "exclusiveMinimum": 0,
+            "maximum": 1,
+            "title": "Iou Threshold",
+            "type": "number"
+          },
+          "score_tensor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Score Tensor"
+          },
+          "score_threshold": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Score Threshold"
+          }
+        },
+        "required": [
+          "iou_threshold"
+        ],
+        "title": "ApplyNMSParams",
+        "type": "object"
+      },
+      "ApplyNMSStep": {
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "$ref": "#/$defs/ApplyNMSParams"
+          },
+          "step": {
+            "const": "apply_nms",
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "params"
+        ],
+        "title": "ApplyNMSStep",
+        "type": "object"
+      },
+      "CtcDecodeParams": {
+        "additionalProperties": false,
+        "properties": {
+          "blank_id": {
+            "default": 0,
+            "title": "Blank Id",
+            "type": "integer"
+          },
+          "vocabulary_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Vocabulary Url"
+          },
+          "word_delimiter": {
+            "default": "|",
+            "title": "Word Delimiter",
+            "type": "string"
+          }
+        },
+        "title": "CtcDecodeParams",
+        "type": "object"
+      },
+      "CtcDecodeStep": {
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "$ref": "#/$defs/CtcDecodeParams"
+          },
+          "step": {
+            "const": "ctc_decode",
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step"
+        ],
+        "title": "CtcDecodeStep",
+        "type": "object"
+      },
+      "DecodeBoxesParams": {
+        "additionalProperties": false,
+        "properties": {
+          "box_tensor": {
+            "title": "Box Tensor",
+            "type": "string"
+          },
+          "layout": {
+            "default": "boxes",
+            "description": "What each row of box_tensor holds. boxes: the 4 box values only (scores and classes are separate tensors). boxes_scores: 4 box values then one score per class \u2014 YOLOv8/v11 heads, [1, 4+C, N] or [1, N, 4+C]. boxes_objectness_scores: 4 box values, an objectness score, then one score per class \u2014 YOLOv5/v7, [1, N, 5+C]. boxes_score_class: 4 box values, a score and a class index \u2014 exports with NMS built in, [1, N, 6].",
+            "enum": [
+              "boxes",
+              "boxes_scores",
+              "boxes_objectness_scores",
+              "boxes_score_class"
+            ],
+            "title": "Layout",
+            "type": "string"
+          }
+        },
+        "required": [
+          "box_tensor"
+        ],
+        "title": "DecodeBoxesParams",
+        "type": "object"
+      },
+      "DecodeBoxesStep": {
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "$ref": "#/$defs/DecodeBoxesParams"
+          },
+          "step": {
+            "const": "decode_boxes",
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "params"
+        ],
+        "title": "DecodeBoxesStep",
+        "type": "object"
+      },
+      "DecodeImageParams": {
+        "additionalProperties": false,
+        "properties": {
+          "channel_format": {
+            "default": "HWC",
+            "description": "Channel layout of the output tensor (after stripping batch dim).",
+            "enum": [
+              "HWC",
+              "CHW"
+            ],
+            "title": "Channel Format",
+            "type": "string"
+          },
+          "value_range": {
+            "default": "0_1",
+            "description": "Pixel value range output by the model.",
+            "enum": [
+              "0_1",
+              "neg1_1",
+              "0_255"
+            ],
+            "title": "Value Range",
+            "type": "string"
+          }
+        },
+        "title": "DecodeImageParams",
+        "type": "object"
+      },
+      "DecodeImageStep": {
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "$ref": "#/$defs/DecodeImageParams"
+          },
+          "step": {
+            "const": "decode_image",
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step"
+        ],
+        "title": "DecodeImageStep",
+        "type": "object"
+      },
+      "DecodeSegmentationMaskParams": {
+        "additionalProperties": false,
+        "properties": {
+          "argmax_axis": {
+            "default": -1,
+            "title": "Argmax Axis",
+            "type": "integer"
+          },
+          "color_map": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pascal_voc",
+                  "cityscapes",
+                  "ade20k"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Color Map"
+          },
+          "num_classes": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Number of semantic classes. Null = infer from the output.",
+            "title": "Num Classes"
+          }
+        },
+        "title": "DecodeSegmentationMaskParams",
+        "type": "object"
+      },
+      "DecodeSegmentationMaskStep": {
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "$ref": "#/$defs/DecodeSegmentationMaskParams"
+          },
+          "step": {
+            "const": "decode_segmentation_mask",
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step"
+        ],
+        "title": "DecodeSegmentationMaskStep",
+        "type": "object"
+      },
+      "DecodeTokensParams": {
+        "additionalProperties": false,
+        "properties": {
+          "skip_special_tokens": {
+            "default": true,
+            "description": "Remove special tokens (e.g. [CLS], [SEP], <pad>) from the decoded output string.",
+            "title": "Skip Special Tokens",
+            "type": "boolean"
+          }
+        },
+        "title": "DecodeTokensParams",
+        "type": "object"
+      },
+      "DecodeTokensStep": {
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "$ref": "#/$defs/DecodeTokensParams"
+          },
+          "step": {
+            "const": "decode_tokens",
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step"
+        ],
+        "title": "DecodeTokensStep",
+        "type": "object"
+      },
+      "FilterByScoreParams": {
+        "additionalProperties": false,
+        "properties": {
+          "num_detections_tensor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Num Detections Tensor"
+          },
+          "score_tensor": {
+            "title": "Score Tensor",
+            "type": "string"
+          },
+          "threshold": {
+            "maximum": 1,
+            "minimum": 0,
+            "title": "Threshold",
+            "type": "number"
+          }
+        },
+        "required": [
+          "threshold",
+          "score_tensor"
+        ],
+        "title": "FilterByScoreParams",
+        "type": "object"
+      },
+      "FilterByScoreStep": {
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "$ref": "#/$defs/FilterByScoreParams"
+          },
+          "step": {
+            "const": "filter_by_score",
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "params"
+        ],
+        "title": "FilterByScoreStep",
+        "type": "object"
+      },
+      "FormatParams": {
+        "additionalProperties": false,
+        "properties": {
+          "color_space": {
+            "default": "RGB",
+            "enum": [
+              "RGB",
+              "BGR",
+              "GRAYSCALE"
+            ],
+            "title": "Color Space",
+            "type": "string"
+          },
+          "data_layout": {
+            "default": "NHWC",
+            "enum": [
+              "NHWC",
+              "NCHW"
+            ],
+            "title": "Data Layout",
+            "type": "string"
+          },
+          "target_dtype": {
+            "enum": [
+              "float32",
+              "uint8",
+              "int8"
+            ],
+            "title": "Target Dtype",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_dtype"
+        ],
+        "title": "FormatParams",
+        "type": "object"
+      },
+      "FormatStep": {
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "$ref": "#/$defs/FormatParams"
+          },
+          "step": {
+            "const": "format",
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "params"
+        ],
+        "title": "FormatStep",
+        "type": "object"
+      },
+      "GenerateParams": {
+        "additionalProperties": false,
+        "properties": {
+          "do_sample": {
+            "default": false,
+            "description": "If False, use greedy decoding (argmax). If True, use temperature sampling.",
+            "title": "Do Sample",
+            "type": "boolean"
+          },
+          "eos_token_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Token ID that signals end of generation. Generation stops when this token is produced.",
+            "title": "Eos Token Id"
+          },
+          "max_new_tokens": {
+            "default": 128,
+            "description": "Maximum number of tokens to generate (autoregressive only).",
+            "exclusiveMinimum": 0,
+            "title": "Max New Tokens",
+            "type": "integer"
+          },
+          "mode": {
+            "default": "single_pass",
+            "description": "single_pass: model runs once and outputs the full sequence (seq2seq). autoregressive: decode loop, model runs repeatedly appending one token at a time (causal LM).",
+            "enum": [
+              "single_pass",
+              "autoregressive"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "repetition_penalty": {
+            "default": 1.3,
+            "description": "Penalty applied to already-generated tokens. 1.0 disables it.",
+            "minimum": 1.0,
+            "title": "Repetition Penalty",
+            "type": "number"
+          },
+          "temperature": {
+            "default": 1.0,
+            "description": "Sampling temperature. 1.0 = neutral, <1.0 = sharper, >1.0 = more random.",
+            "exclusiveMinimum": 0,
+            "title": "Temperature",
+            "type": "number"
+          }
+        },
+        "title": "GenerateParams",
+        "type": "object"
+      },
+      "GenerateStep": {
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "$ref": "#/$defs/GenerateParams"
+          },
+          "step": {
+            "const": "generate",
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step"
+        ],
+        "title": "GenerateStep",
+        "type": "object"
+      },
+      "MapLabelsParams": {
+        "additionalProperties": false,
+        "properties": {
+          "class_tensor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Detection only: the output tensor holding the class index of each box.",
+            "title": "Class Tensor"
+          },
+          "label_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "label index = class index - label_offset. Leave null (or 0) to auto-detect a background class.",
+            "title": "Label Offset"
+          },
+          "labels_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "URL or relative path to the labels file. Omit to use the version's labels asset.",
+            "title": "Labels Url"
+          },
+          "top_k": {
+            "default": 5,
+            "exclusiveMinimum": 0,
+            "title": "Top K",
+            "type": "integer"
+          }
+        },
+        "title": "MapLabelsParams",
+        "type": "object"
+      },
+      "MapLabelsStep": {
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "$ref": "#/$defs/MapLabelsParams"
+          },
+          "step": {
+            "const": "map_labels",
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step"
+        ],
+        "title": "MapLabelsStep",
+        "type": "object"
+      },
+      "MediaPipeGenerateParams": {
+        "additionalProperties": false,
+        "properties": {
+          "max_tokens": {
+            "default": 512,
+            "exclusiveMinimum": 0,
+            "title": "Max Tokens",
+            "type": "integer"
+          },
+          "model_type": {
+            "default": "gemmaIt",
+            "description": "Maps to flutter_gemma ModelType. Use 'qwen' for Qwen models, 'llama' for Llama, 'deepSeek' for DeepSeek, 'gemmaIt' for Gemma instruction-tuned, 'general' for others.",
+            "enum": [
+              "gemmaIt",
+              "general",
+              "deepSeek",
+              "qwen",
+              "llama",
+              "hammer"
+            ],
+            "title": "Model Type",
+            "type": "string"
+          },
+          "random_seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Random Seed"
+          },
+          "temperature": {
+            "default": 0.8,
+            "minimum": 0,
+            "title": "Temperature",
+            "type": "number"
+          },
+          "top_k": {
+            "default": 40,
+            "exclusiveMinimum": 0,
+            "title": "Top K",
+            "type": "integer"
+          },
+          "top_p": {
+            "default": 0.9,
+            "exclusiveMinimum": 0,
+            "maximum": 1,
+            "title": "Top P",
+            "type": "number"
+          }
+        },
+        "title": "MediaPipeGenerateParams",
+        "type": "object"
+      },
+      "MediaPipeGenerateStep": {
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "$ref": "#/$defs/MediaPipeGenerateParams"
+          },
+          "step": {
+            "const": "mediapipe_generate",
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step"
+        ],
+        "title": "MediaPipeGenerateStep",
+        "type": "object"
+      },
+      "MetadataBlock": {
+        "additionalProperties": false,
+        "properties": {
+          "framework": {
+            "default": "tflite",
+            "enum": [
+              "tflite",
+              "pytorch_lite",
+              "onnx",
+              "mediapipe_litert"
+            ],
+            "title": "Framework",
+            "type": "string"
+          },
+          "model_name": {
+            "title": "Model Name",
+            "type": "string"
+          },
+          "model_task": {
+            "enum": [
+              "image_classification",
+              "object_detection",
+              "semantic_segmentation",
+              "text_generation",
+              "automatic_speech_recognition",
+              "image_to_text",
+              "text_to_image"
+            ],
+            "title": "Model Task",
+            "type": "string"
+          },
+          "model_version": {
+            "default": "",
+            "title": "Model Version",
+            "type": "string"
+          },
+          "schema_version": {
+            "default": "1.1.0",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "source_repository": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source Repository"
+          }
+        },
+        "required": [
+          "model_name",
+          "model_task"
+        ],
+        "title": "MetadataBlock",
+        "type": "object"
+      },
+      "NormalizeParams": {
+        "additionalProperties": false,
+        "properties": {
+          "color_space": {
+            "anyOf": [
+              {
+                "enum": [
+                  "RGB",
+                  "BGR",
+                  "GRAYSCALE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Deprecated: set color_space on the format step.",
+            "title": "Color Space"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "mean_stddev only. One value, or one per channel.",
+            "title": "Mean"
+          },
+          "method": {
+            "default": "mean_stddev",
+            "description": "mean_stddev: (pixel/255 - mean) / stddev per channel (ImageNet style). scale_shift: pixel * scale + shift with pixel in 0-255 (e.g. scale 1/127.5, shift -1 for [-1, 1]). scale_div: pixel / value (e.g. 255 for [0, 1]).",
+            "enum": [
+              "mean_stddev",
+              "scale_shift",
+              "scale_div"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "scale": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "scale_shift only.",
+            "title": "Scale"
+          },
+          "shift": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "scale_shift only.",
+            "title": "Shift"
+          },
+          "stddev": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "mean_stddev only. One value, or one per channel.",
+            "title": "Stddev"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "scale_div only (e.g. 255.0).",
+            "title": "Value"
+          }
+        },
+        "title": "NormalizeParams",
+        "type": "object"
+      },
+      "NormalizeStep": {
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "$ref": "#/$defs/NormalizeParams"
+          },
+          "step": {
+            "const": "normalize",
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step"
+        ],
+        "title": "NormalizeStep",
+        "type": "object"
+      },
+      "PostprocessBlock": {
+        "additionalProperties": false,
+        "properties": {
+          "coordinate_format": {
+            "anyOf": [
+              {
+                "enum": [
+                  "normalized_ymin_xmin_ymax_xmax",
+                  "normalized_xmin_ymin_xmax_ymax",
+                  "normalized_cx_cy_w_h",
+                  "pixel_ymin_xmin_ymax_xmax",
+                  "pixel_xmin_ymin_xmax_ymax",
+                  "pixel_cx_cy_w_h"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Detection only: layout of each box in the box tensor.",
+            "title": "Coordinate Format"
+          },
+          "interpretation": {
+            "description": "What the block's result means. Selects the result type shown in the app.",
+            "enum": [
+              "classification_logits",
+              "classification_scores",
+              "classification_probabilities",
+              "detection_boxes_scores_classes",
+              "segmentation_mask",
+              "text_generation",
+              "image_to_text",
+              "speech_recognition",
+              "generated_image"
+            ],
+            "title": "Interpretation",
+            "type": "string"
+          },
+          "output_name": {
+            "description": "Logical name for the final output.",
+            "title": "Output Name",
+            "type": "string"
+          },
+          "source_tensors": {
+            "description": "Links to the raw output tensors.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Tensors",
+            "type": "array"
+          },
+          "steps": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "apply_activation": "#/$defs/ApplyActivationStep",
+                  "apply_nms": "#/$defs/ApplyNMSStep",
+                  "ctc_decode": "#/$defs/CtcDecodeStep",
+                  "decode_boxes": "#/$defs/DecodeBoxesStep",
+                  "decode_image": "#/$defs/DecodeImageStep",
+                  "decode_segmentation_mask": "#/$defs/DecodeSegmentationMaskStep",
+                  "decode_tokens": "#/$defs/DecodeTokensStep",
+                  "filter_by_score": "#/$defs/FilterByScoreStep",
+                  "generate": "#/$defs/GenerateStep",
+                  "map_labels": "#/$defs/MapLabelsStep",
+                  "mediapipe_generate": "#/$defs/MediaPipeGenerateStep"
+                },
+                "propertyName": "step"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/ApplyActivationStep"
+                },
+                {
+                  "$ref": "#/$defs/MapLabelsStep"
+                },
+                {
+                  "$ref": "#/$defs/FilterByScoreStep"
+                },
+                {
+                  "$ref": "#/$defs/DecodeBoxesStep"
+                },
+                {
+                  "$ref": "#/$defs/ApplyNMSStep"
+                },
+                {
+                  "$ref": "#/$defs/GenerateStep"
+                },
+                {
+                  "$ref": "#/$defs/DecodeTokensStep"
+                },
+                {
+                  "$ref": "#/$defs/MediaPipeGenerateStep"
+                },
+                {
+                  "$ref": "#/$defs/DecodeSegmentationMaskStep"
+                },
+                {
+                  "$ref": "#/$defs/CtcDecodeStep"
+                },
+                {
+                  "$ref": "#/$defs/DecodeImageStep"
+                }
+              ]
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "output_name",
+          "interpretation",
+          "source_tensors",
+          "steps"
+        ],
+        "title": "PostprocessBlock",
+        "type": "object"
+      },
+      "PreprocessBlock": {
+        "additionalProperties": false,
+        "properties": {
+          "expects_type": {
+            "default": "image",
+            "enum": [
+              "image",
+              "audio",
+              "text"
+            ],
+            "title": "Expects Type",
+            "type": "string"
+          },
+          "input_name": {
+            "description": "Links to the input tensor defined in inputs.",
+            "title": "Input Name",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "format": "#/$defs/FormatStep",
+                  "normalize": "#/$defs/NormalizeStep",
+                  "resample_audio": "#/$defs/ResampleAudioStep",
+                  "resize_image": "#/$defs/ResizeImageStep",
+                  "tokenize": "#/$defs/TokenizeStep"
+                },
+                "propertyName": "step"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/ResizeImageStep"
+                },
+                {
+                  "$ref": "#/$defs/NormalizeStep"
+                },
+                {
+                  "$ref": "#/$defs/FormatStep"
+                },
+                {
+                  "$ref": "#/$defs/TokenizeStep"
+                },
+                {
+                  "$ref": "#/$defs/ResampleAudioStep"
+                }
+              ]
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "input_name",
+          "steps"
+        ],
+        "title": "PreprocessBlock",
+        "type": "object"
+      },
+      "ResampleAudioParams": {
+        "additionalProperties": false,
+        "properties": {
+          "max_duration_s": {
+            "default": 10.0,
+            "exclusiveMinimum": 0,
+            "title": "Max Duration S",
+            "type": "number"
+          },
+          "normalize": {
+            "default": true,
+            "title": "Normalize",
+            "type": "boolean"
+          },
+          "target_sample_rate": {
+            "default": 16000,
+            "exclusiveMinimum": 0,
+            "title": "Target Sample Rate",
+            "type": "integer"
+          }
+        },
+        "title": "ResampleAudioParams",
+        "type": "object"
+      },
+      "ResampleAudioStep": {
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "$ref": "#/$defs/ResampleAudioParams"
+          },
+          "step": {
+            "const": "resample_audio",
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step"
+        ],
+        "title": "ResampleAudioStep",
+        "type": "object"
+      },
+      "ResizeImageParams": {
+        "additionalProperties": false,
+        "properties": {
+          "height": {
+            "exclusiveMinimum": 0,
+            "title": "Height",
+            "type": "integer"
+          },
+          "method": {
+            "default": "bilinear",
+            "enum": [
+              "bilinear",
+              "nearest_neighbor"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "width": {
+            "exclusiveMinimum": 0,
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "height",
+          "width"
+        ],
+        "title": "ResizeImageParams",
+        "type": "object"
+      },
+      "ResizeImageStep": {
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "$ref": "#/$defs/ResizeImageParams"
+          },
+          "step": {
+            "const": "resize_image",
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "params"
+        ],
+        "title": "ResizeImageStep",
+        "type": "object"
+      },
+      "TensorDefinition": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Description"
+          },
+          "dtype": {
+            "description": "The data type of the tensor. Use int32 for token ID tensors in text generation models.",
+            "enum": [
+              "float32",
+              "uint8",
+              "int8",
+              "int32",
+              "int64"
+            ],
+            "title": "Dtype",
+            "type": "string"
+          },
+          "name": {
+            "description": "The exact name of the tensor in the model file.",
+            "title": "Name",
+            "type": "string"
+          },
+          "shape": {
+            "description": "The tensor shape, e.g., [1, 224, 224, 3].",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Shape",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "shape",
+          "dtype"
+        ],
+        "title": "TensorDefinition",
+        "type": "object"
+      },
+      "TokenizeParams": {
+        "additionalProperties": false,
+        "properties": {
+          "add_special_tokens": {
+            "default": true,
+            "description": "Add model-specific special tokens (e.g. [CLS]/[SEP] for BERT, <s>/</s> for RoBERTa).",
+            "title": "Add Special Tokens",
+            "type": "boolean"
+          },
+          "max_length": {
+            "default": 512,
+            "description": "Maximum sequence length after tokenization.",
+            "exclusiveMinimum": 0,
+            "title": "Max Length",
+            "type": "integer"
+          },
+          "padding": {
+            "default": true,
+            "description": "Pad sequences shorter than max_length.",
+            "title": "Padding",
+            "type": "boolean"
+          },
+          "tokenizer_file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Filename for tokenizer.json (HuggingFace BPE format). Auto-detected if omitted.",
+            "title": "Tokenizer File"
+          },
+          "truncation": {
+            "default": true,
+            "description": "Truncate sequences longer than max_length.",
+            "title": "Truncation",
+            "type": "boolean"
+          },
+          "vocab_file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Filename for vocab.txt (WordPiece/BERT-style). Auto-detected if omitted.",
+            "title": "Vocab File"
+          }
+        },
+        "title": "TokenizeParams",
+        "type": "object"
+      },
+      "TokenizeStep": {
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "$ref": "#/$defs/TokenizeParams"
+          },
+          "step": {
+            "const": "tokenize",
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step"
+        ],
+        "title": "TokenizeStep",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "description": "The master contract representing the YAML file.",
+    "properties": {
+      "inputs": {
+        "items": {
+          "$ref": "#/$defs/TensorDefinition"
+        },
+        "minItems": 1,
+        "title": "Inputs",
+        "type": "array"
+      },
+      "metadata": {
+        "items": {
+          "$ref": "#/$defs/MetadataBlock"
+        },
+        "minItems": 1,
+        "title": "Metadata",
+        "type": "array"
+      },
+      "outputs": {
+        "items": {
+          "$ref": "#/$defs/TensorDefinition"
+        },
+        "minItems": 1,
+        "title": "Outputs",
+        "type": "array"
+      },
+      "postprocessing": {
+        "items": {
+          "$ref": "#/$defs/PostprocessBlock"
+        },
+        "minItems": 1,
+        "title": "Postprocessing",
+        "type": "array"
+      },
+      "preprocessing": {
+        "items": {
+          "$ref": "#/$defs/PreprocessBlock"
+        },
+        "title": "Preprocessing",
+        "type": "array"
+      }
+    },
+    "required": [
+      "metadata",
+      "inputs",
+      "outputs",
+      "preprocessing",
+      "postprocessing"
+    ],
+    "title": "PipelineConfig",
+    "type": "object"
+  },
+  "postprocess_steps": {
+    "apply_activation": [
+      "function"
+    ],
+    "apply_nms": [
+      "box_tensor",
+      "iou_threshold",
+      "score_tensor",
+      "score_threshold"
+    ],
+    "ctc_decode": [
+      "blank_id",
+      "vocabulary_url",
+      "word_delimiter"
+    ],
+    "decode_boxes": [
+      "box_tensor",
+      "layout"
+    ],
+    "decode_image": [
+      "channel_format",
+      "value_range"
+    ],
+    "decode_segmentation_mask": [
+      "argmax_axis",
+      "color_map",
+      "num_classes"
+    ],
+    "decode_tokens": [
+      "skip_special_tokens"
+    ],
+    "filter_by_score": [
+      "num_detections_tensor",
+      "score_tensor",
+      "threshold"
+    ],
+    "generate": [
+      "do_sample",
+      "eos_token_id",
+      "max_new_tokens",
+      "mode",
+      "repetition_penalty",
+      "temperature"
+    ],
+    "map_labels": [
+      "class_tensor",
+      "label_offset",
+      "labels_url",
+      "top_k"
+    ],
+    "mediapipe_generate": [
+      "max_tokens",
+      "model_type",
+      "random_seed",
+      "temperature",
+      "top_k",
+      "top_p"
+    ]
+  },
+  "postprocess_steps_by_interpretation": {
+    "classification_logits": [
+      "apply_activation",
+      "map_labels"
+    ],
+    "classification_probabilities": [
+      "apply_activation",
+      "map_labels"
+    ],
+    "classification_scores": [
+      "apply_activation",
+      "map_labels"
+    ],
+    "detection_boxes_scores_classes": [
+      "filter_by_score",
+      "decode_boxes",
+      "map_labels",
+      "apply_nms",
+      "apply_activation"
+    ],
+    "generated_image": [
+      "decode_image"
+    ],
+    "image_to_text": [
+      "generate",
+      "decode_tokens"
+    ],
+    "segmentation_mask": [
+      "decode_segmentation_mask"
+    ],
+    "speech_recognition": [
+      "ctc_decode"
+    ],
+    "text_generation": [
+      "generate",
+      "decode_tokens",
+      "mediapipe_generate"
+    ]
+  },
+  "preprocess_steps": {
+    "format": [
+      "color_space",
+      "data_layout",
+      "target_dtype"
+    ],
+    "normalize": [
+      "color_space",
+      "mean",
+      "method",
+      "scale",
+      "shift",
+      "stddev",
+      "value"
+    ],
+    "resample_audio": [
+      "max_duration_s",
+      "normalize",
+      "target_sample_rate"
+    ],
+    "resize_image": [
+      "height",
+      "method",
+      "width"
+    ],
+    "tokenize": [
+      "add_special_tokens",
+      "max_length",
+      "padding",
+      "tokenizer_file",
+      "truncation",
+      "vocab_file"
+    ]
+  },
+  "preprocess_steps_by_input_type": {
+    "audio": [
+      "resample_audio"
+    ],
+    "image": [
+      "resize_image",
+      "normalize",
+      "format"
+    ],
+    "text": [
+      "tokenize"
+    ]
+  },
+  "required_steps_by_interpretation": {
+    "generated_image": [
+      "decode_image"
+    ],
+    "image_to_text": [
+      "decode_tokens"
+    ],
+    "segmentation_mask": [
+      "decode_segmentation_mask"
+    ],
+    "speech_recognition": [
+      "ctc_decode"
+    ],
+    "text_generation": [
+      "decode_tokens",
+      "mediapipe_generate"
+    ]
+  },
+  "schema_version": "1.1.0",
+  "task_aliases": {
+    "image_segmentation": "semantic_segmentation",
+    "segmentation": "semantic_segmentation"
+  },
+  "tasks": [
+    "image_classification",
+    "object_detection",
+    "semantic_segmentation",
+    "text_generation",
+    "automatic_speech_recognition",
+    "image_to_text",
+    "text_to_image"
+  ],
+  "tensor_ref_params": [
+    "class_tensor",
+    "score_tensor",
+    "box_tensor",
+    "num_detections_tensor"
+  ]
+}

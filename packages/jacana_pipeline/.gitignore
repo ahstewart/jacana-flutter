@@ -1,0 +1,4 @@
+.dart_tool/
+pubspec.lock
+# Reference tokenizer files, fetched by tool/tokenizer_goldens.py
+test/.fixtures/
