@@ -11,6 +11,7 @@ import 'config.dart';
 import 'detection.dart';
 import 'errors.dart';
 import 'image_ops.dart';
+import 'mel.dart';
 import 'outputs.dart';
 import 'runtime.dart';
 import 'sequence.dart';
@@ -37,7 +38,9 @@ class PipelineAssets {
 /// jacana-cli both run it; they differ only in the [TensorRuntime] they pass.
 class PipelineEngine {
   /// Steps this engine implements. A test checks these against the contract.
-  static const preprocessSteps = {'resize_image', 'normalize', 'format', 'tokenize', 'resample_audio'};
+  static const preprocessSteps = {
+    'resize_image', 'normalize', 'format', 'tokenize', 'resample_audio', 'log_mel_spectrogram', //
+  };
   static const postprocessSteps = {
     'apply_activation', 'map_labels', 'filter_by_score', 'decode_boxes', 'apply_nms',
     'generate', 'decode_tokens', 'decode_segmentation_mask', 'ctc_decode', 'decode_image', //
@@ -110,6 +113,9 @@ class PipelineEngine {
   /// audio blocks, or a ready [Tensor]. Integer inputs named like an attention
   /// mask or token-type IDs are derived from the text input when not given.
   ///
+  /// Audio longer than the model's window is run window by window and the
+  /// transcripts are joined.
+  ///
   /// Returns one result per postprocessing block, keyed by `output_name`.
   Future<Map<String, PipelineOutput>> run(Map<String, Object?> inputs) async {
     final declaredNames = {for (final t in spec.inputs) t.name};
@@ -132,6 +138,7 @@ class PipelineEngine {
 
     final feeds = List<Tensor?>.filled(runtime.inputs.length, null);
     _TextInput? text;
+    _AudioInput? audio;
     for (final (i, declared) in spec.inputs.indexed) {
       final value = inputs[declared.name];
       if (value == null) continue;
@@ -154,7 +161,11 @@ class PipelineEngine {
             text = _tokenize(block, value, info, slot);
             feeds[slot] = text.tensor(text.promptIds);
           case 'audio':
-            feeds[slot] = _preprocessAudio(block, value, info);
+            if (audio != null) {
+              throw PipelineException('preprocess', 'Only one audio input is supported');
+            }
+            audio = _prepareAudio(block, value, info, slot);
+            feeds[slot] = audio.tensor(0);
           default:
             throw PipelineException('preprocess', "Unsupported expects_type '${block.expectsType}'");
         }
@@ -178,6 +189,24 @@ class PipelineEngine {
     }
     final modelInputs = [for (final f in feeds) f!];
 
+    var results = await _runModel(modelInputs, text);
+    if (audio != null && audio.windows.length > 1) {
+      trace?.note('preprocess', 'The audio is longer than the model window; running ${audio.windows.length} windows', {
+        'window_seconds': audio.windowLength / audio.sampleRate,
+        'audio_seconds': audio.samples.length / audio.sampleRate,
+        'cuts_at_seconds': [for (final w in audio.windows.skip(1)) w.$1 / audio.sampleRate],
+      });
+      for (var w = 1; w < audio.windows.length; w++) {
+        if (shouldStop != null && await shouldStop!()) break;
+        modelInputs[audio.slot] = audio.tensor(w);
+        results = _joinWindows(results, await _runModel(modelInputs, text));
+      }
+    }
+    return results;
+  }
+
+  /// One pass of model + postprocessing over [modelInputs].
+  Future<Map<String, PipelineOutput>> _runModel(List<Tensor> modelInputs, _TextInput? text) async {
     // An autoregressive block drives the model itself, one token at a time.
     final generating = spec.postprocessing.where(_isAutoregressive).firstOrNull;
     List<int>? generated;
@@ -200,14 +229,35 @@ class PipelineEngine {
 
     final results = <String, PipelineOutput>{};
     for (final block in spec.postprocessing) {
-      results[block.outputName] = _postprocess(
-        block,
-        named,
-        generated: identical(block, generating) ? generated : null,
-      );
+      var tokens = identical(block, generating) ? generated : null;
+      if (_isEncoderDecoder(block)) {
+        // The model call above was the encoder; the decoder signature turns
+        // its output into tokens.
+        tokens = await _decodeFromEncoder(block, named);
+      }
+      results[block.outputName] = _postprocess(block, named, generated: tokens);
     }
     return results;
   }
+
+  /// Appends the results of a later audio window to those of earlier ones.
+  static Map<String, PipelineOutput> _joinWindows(
+    Map<String, PipelineOutput> earlier,
+    Map<String, PipelineOutput> later,
+  ) =>
+      {
+        for (final entry in earlier.entries)
+          entry.key: switch ((entry.value, later[entry.key])) {
+            (final TextOutput a, final TextOutput b) => TextOutput(
+              a.interpretation,
+              [a.text.trim(), b.text.trim()].where((t) => t.isNotEmpty).join(' '),
+              tokenIds: a.tokenIds == null && b.tokenIds == null
+                  ? null
+                  : [...?a.tokenIds, ...?b.tokenIds],
+            ),
+            _ => entry.value,
+          },
+      };
 
   // ---------------------------------------------------------------- inputs
 
@@ -334,29 +384,82 @@ class PipelineEngine {
     );
   }
 
-  Tensor _preprocessAudio(PreprocessBlockSpec block, Object value, TensorInfo info) {
+  /// Decodes the audio once and works out how the model wants it: as a
+  /// waveform (`resample_audio`) or as a log-mel spectrogram
+  /// (`log_mel_spectrogram`), one model window at a time.
+  _AudioInput _prepareAudio(PreprocessBlockSpec block, Object value, TensorInfo info, int slot) {
+    final mel = block.stepNamed('log_mel_spectrogram');
+    final stepName = mel == null ? 'resample_audio' : 'log_mel_spectrogram';
     if (value is! Uint8List) {
-      throw PipelineException('resample_audio', "Input '${block.inputName}' expects WAV bytes, got ${value.runtimeType}");
+      throw PipelineException(stepName, "Input '${block.inputName}' expects WAV bytes, got ${value.runtimeType}");
     }
-    final step = block.stepNamed('resample_audio') ?? const StepSpec('resample_audio');
     if (info.dtype != DType.float32) {
-      throw PipelineException('resample_audio', "Audio input '${info.name}' is ${info.dtype.name}, not float32");
+      throw PipelineException(stepName, "Audio input '${info.name}' is ${info.dtype.name}, not float32");
     }
+
+    if (mel != null) {
+      // [1, mel bands, frames] (Whisper) or [1, frames, mel bands]: there are
+      // always far more frames than bands.
+      final dims = [
+        for (final (axis, d) in info.shape.indexed)
+          if (d > 1) (axis, d),
+      ];
+      if (dims.length != 2) {
+        throw PipelineException(
+          stepName,
+          "Input '${info.name}' has shape ${info.shape}; expected mel bands x frames, e.g. [1, 80, 3000]",
+        );
+      }
+      final bandsFirst = dims[0].$2 <= dims[1].$2;
+      final nMels = bandsFirst ? dims[0].$2 : dims[1].$2;
+      final frames = bandsFirst ? dims[1].$2 : dims[0].$2;
+      final rate = mel.integer('sample_rate') ?? 16000;
+      final nFft = mel.integer('n_fft') ?? 400;
+      final hop = mel.integer('hop_length') ?? 160;
+      return _AudioInput(
+        slot: slot,
+        samples: wavToSamples(value, targetSampleRate: rate),
+        sampleRate: rate,
+        windowLength: frames * hop,
+        toTensor: (window) {
+          var features = logMelSpectrogram(
+            window,
+            nMels: nMels,
+            frames: frames,
+            sampleRate: rate,
+            nFft: nFft,
+            hopLength: hop,
+          );
+          if (!bandsFirst) {
+            final swapped = Float32List(features.length);
+            for (var m = 0; m < nMels; m++) {
+              for (var t = 0; t < frames; t++) {
+                swapped[t * nMels + m] = features[m * frames + t];
+              }
+            }
+            features = swapped;
+          }
+          return Tensor(List.of(info.shape), DType.float32, features);
+        },
+      );
+    }
+
+    final step = block.stepNamed('resample_audio') ?? const StepSpec('resample_audio');
     final rate = step.integer('target_sample_rate') ?? 16000;
     final fixed = info.shape.isNotEmpty && info.shape.last > 1 ? info.shape.last : null;
     final length = fixed ?? (rate * (step.number('max_duration_s') ?? 10.0)).round();
-    final samples = wavToModelInput(
-      value,
-      targetSampleRate: rate,
-      length: length,
-      normalize: step.flag('normalize') ?? true,
-    );
     final shape = switch (info.shape.length) {
       <= 1 => [length],
       2 => [1, length],
       _ => [1, ...List.filled(info.shape.length - 2, 1), length],
     };
-    return Tensor(shape, DType.float32, samples);
+    return _AudioInput(
+      slot: slot,
+      samples: wavToSamples(value, targetSampleRate: rate, normalize: step.flag('normalize') ?? true),
+      sampleRate: rate,
+      windowLength: length,
+      toTensor: (window) => Tensor(shape, DType.float32, window),
+    );
   }
 
   // ------------------------------------------------------------ generation
@@ -421,6 +524,112 @@ class PipelineEngine {
     return (generated, outputs);
   }
 
+  static bool _isEncoderDecoder(PostprocessBlockSpec block) =>
+      block.stepNamed('generate')?.string('mode') == 'encoder_decoder';
+
+  /// Greedy decoding for a model split into an encoder (the default entry
+  /// point, already run) and a decoder signature that re-scores the whole
+  /// token buffer on every call. Returns the generated token IDs, without the
+  /// start tokens.
+  Future<List<int>> _decodeFromEncoder(PostprocessBlockSpec block, Map<String, Tensor> named) async {
+    final step = block.stepNamed('generate')!;
+    final key = step.string('decoder_signature') ?? 'decode';
+    final Object host = runtime;
+    if (host is! MultiSignatureRuntime) {
+      throw PipelineException('generate', 'This runtime cannot call model signatures (needed for encoder_decoder)');
+    }
+    if (!host.signatureKeys.contains(key)) {
+      throw PipelineException('generate', "The model has no signature '$key'. Signatures: ${host.signatureKeys}");
+    }
+    final decoder = host.signature(key);
+    final states = named[block.sourceTensors.first] ??
+        (throw PipelineException('generate', "Encoder output '${block.sourceTensors.first}' was not produced"));
+    final start = (step.params['decoder_start_token_ids'] as List?)?.map((v) => (v as num).toInt()).toList();
+    if (start == null || start.isEmpty) {
+      throw PipelineException('generate', 'encoder_decoder generation needs decoder_start_token_ids');
+    }
+
+    // Decoder inputs by what they are: token IDs (the only integer input),
+    // an optional [.., L, L] causal mask, and the encoder output.
+    final infos = decoder.inputs;
+    final tokenSlot = infos.indexWhere((t) => t.dtype.isInteger);
+    if (tokenSlot < 0) {
+      throw PipelineException('generate', "Signature '$key' has no token input: $infos");
+    }
+    final length = infos[tokenSlot].shape.last;
+    final maskSlot = infos.indexWhere((t) =>
+        !t.dtype.isInteger &&
+        t.shape.length >= 2 &&
+        t.shape.last == length &&
+        t.shape[t.shape.length - 2] == length &&
+        t.shape.reduce((a, b) => a * b) == length * length);
+    final stateSlots = [
+      for (var i = 0; i < infos.length; i++)
+        if (i != tokenSlot && i != maskSlot) i,
+    ];
+    if (stateSlots.length != 1) {
+      throw PipelineException('generate', "Cannot tell which input of '$key' takes the encoder output: $infos");
+    }
+    if (start.length >= length) {
+      throw PipelineException('generate', 'The decoder holds $length tokens but ${start.length} start tokens were given');
+    }
+
+    final eos = step.integer('eos_token_id') ?? assets.tokenizer?.eosId;
+    final options = GenerationOptions(
+      maxNewTokens: step.integer('max_new_tokens') ?? 128,
+      temperature: step.number('temperature') ?? 1.0,
+      doSample: step.flag('do_sample') ?? false,
+      eosTokenId: eos,
+      repetitionPenalty: step.number('repetition_penalty') ?? 1.3,
+    );
+
+    final feeds = List<Tensor?>.filled(infos.length, null);
+    feeds[stateSlots.single] = states;
+    if (maskSlot >= 0) {
+      // Additive causal mask: 0 where a position may look, a large negative
+      // number above the diagonal.
+      final mask = Float32List(length * length);
+      for (var row = 0; row < length; row++) {
+        for (var column = row + 1; column < length; column++) {
+          mask[row * length + column] = -1e9;
+        }
+      }
+      feeds[maskSlot] = Tensor(List.of(infos[maskSlot].shape), DType.float32, mask);
+    }
+
+    final buffer = List<int>.filled(length, eos ?? assets.tokenizer?.padId ?? 0);
+    buffer.setRange(0, start.length, start);
+    final generated = <int>[];
+    final limit = math.min(length, start.length + options.maxNewTokens);
+    for (var position = start.length; position < limit; position++) {
+      feeds[tokenSlot] = Tensor.ints(List.of(infos[tokenSlot].shape), buffer, infos[tokenSlot].dtype);
+      final logits = (await decoder.run([for (final f in feeds) f!])).first;
+      final vocab = logits.shape.last;
+      final values = logits.toFloat32();
+      final rows = values.length ~/ vocab;
+      if (vocab < 2 || rows < 1) {
+        throw PipelineException('generate', 'Decoder output ${logits.shape} is not a logits tensor');
+      }
+      // Row p scores the token that follows position p.
+      final row = rows == 1 ? 0 : math.min(position - 1, rows - 1);
+      final next = pickNextToken(
+        Float32List.sublistView(values, row * vocab, (row + 1) * vocab),
+        generated,
+        options,
+        _random,
+      );
+      if (next == eos) break;
+      buffer[position] = next;
+      generated.add(next);
+      if (shouldStop != null && await shouldStop!()) break;
+    }
+    trace?.note('generate', "Decoded ${generated.length} tokens with signature '$key'", {
+      'start_ids': start,
+      'first_ids': generated.take(20).toList(),
+    });
+    return generated;
+  }
+
   // --------------------------------------------------------------- outputs
 
   PipelineOutput _postprocess(
@@ -453,6 +662,10 @@ class PipelineEngine {
       case 'text_generation' || 'image_to_text':
         return _text(block, source, generated);
       case 'speech_recognition':
+        // Token IDs (Whisper-style models) or per-frame character scores (CTC).
+        if (generated != null || block.stepNamed('decode_tokens') != null) {
+          return _text(block, source, generated);
+        }
         final step = block.stepNamed('ctc_decode') ?? const StepSpec('ctc_decode');
         final vocabulary = assets.vocabulary ?? _labels;
         if (vocabulary == null) {
@@ -627,12 +840,18 @@ class PipelineEngine {
       final end = eos == null ? -1 : ids.indexOf(eos);
       if (end >= 0) ids = ids.sublist(0, end);
     }
-    final text = tokenizer.decode(
-      ids,
-      skipSpecialTokens: block.stepNamed('decode_tokens')?.flag('skip_special_tokens') ?? true,
-    );
+    final skipSpecial = block.stepNamed('decode_tokens')?.flag('skip_special_tokens') ?? true;
+    var text = tokenizer.decode(ids, skipSpecialTokens: skipSpecial);
+    if (block.interpretation == 'speech_recognition') {
+      // Whisper's timestamp and language markers (<|0.00|>, <|en|>) are
+      // ordinary vocabulary entries, so the tokenizer does not drop them.
+      if (skipSpecial) text = text.replaceAll(_controlToken, '');
+      text = text.trim();
+    }
     return TextOutput(block.interpretation, text, tokenIds: ids);
   }
+
+  static final _controlToken = RegExp(r'<\|[^|<>]*\|>');
 
   /// Token IDs from a single-pass output: either IDs directly, or
   /// [1, sequence, vocab] logits that still need an argmax.
@@ -643,6 +862,32 @@ class PipelineEngine {
         (shape.length >= 3 || (shape.length == 2 && shape.first > 1));
     return isLogits ? argmaxRows(tensor.toFloat32(), shape.last) : tensor.toIntList();
   }
+}
+
+/// The decoded audio input, cut into model-sized windows on demand.
+class _AudioInput {
+  final int slot;
+
+  /// Mono samples at [sampleRate], the whole recording.
+  final Float32List samples;
+  final int sampleRate;
+
+  /// Samples the model takes per call.
+  final int windowLength;
+  final Tensor Function(Float32List window) toTensor;
+
+  _AudioInput({
+    required this.slot,
+    required this.samples,
+    required this.sampleRate,
+    required this.windowLength,
+    required this.toTensor,
+  });
+
+  late final List<(int, int)> windows = audioWindows(samples, windowLength, sampleRate: sampleRate);
+
+  Tensor tensor(int window) =>
+      toTensor(audioWindow(samples, windows[window].$1, windows[window].$2, windowLength));
 }
 
 /// The tokenized text input, kept so the generate loop and derived inputs

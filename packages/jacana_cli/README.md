@@ -15,7 +15,7 @@ jacana check   --config pipeline.json  # contract problems, no model needed
 Exit codes: `0` ran and the output passed every check · `1` the pipeline
 failed (the report names the step) · `2` usage error · `3` ran, but the output
 failed a sanity check or an expectation (`--expect-label`, `--expect-box`,
-`--expect-text`).
+`--expect-text`, `--expect-transcript`).
 
 `--json` prints one JSON report: the model's tensors, each block's result,
 findings, timing and (with `--trace`) the shape, dtype and value range of every
@@ -46,7 +46,7 @@ dart compile exe bin/jacana.dart -o build/jacana
 
 ```
 dart test
-python tool/fetch_fixtures.py   # optional: GPT-2, YOLOv8 and DeepLab end-to-end tests
+python tool/fetch_fixtures.py   # optional: GPT-2, YOLOv8, DeepLab, Whisper and Moonshine end-to-end tests
 ```
 
 The tests run the two models bundled with the app for real. They are skipped

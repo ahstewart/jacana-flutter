@@ -52,6 +52,9 @@ ArgParser _runParser() => ArgParser()
       help: 'Fail unless a detection (matching --expect-label, if given) overlaps this box: '
           'ymin,xmin,ymax,xmax in 0-1, IoU >= 0.5.')
   ..addOption('expect-text', help: 'Fail unless the text output contains this text.')
+  ..addOption('expect-transcript',
+      help: 'Fail unless the text output says this, give or take a quarter of the words '
+          '(case and punctuation ignored).')
   ..addOption('save', help: 'Write an image / mask output to this PNG file.')
   ..addOption('seed', help: 'Random seed for sampling.', defaultsTo: '0')
   ..addOption('threads', defaultsTo: '4')
@@ -140,6 +143,15 @@ int _inspect(ArgResults options, StringSink out, StringSink err) {
     'xnnpack': runtime.accelerated,
     'inputs': [for (final t in runtime.inputs) t.toJson()],
     'outputs': [for (final t in runtime.outputs) t.toJson()],
+    // Named entry points. The inputs / outputs above are the default one.
+    if (runtime.signatureKeys.length > 1)
+      'signatures': {
+        for (final key in runtime.signatureKeys)
+          key: {
+            'inputs': [for (final t in runtime.signature(key).inputs) t.toJson()],
+            'outputs': [for (final t in runtime.signature(key).outputs) t.toJson()],
+          },
+      },
   }));
   runtime.close();
   return ExitCode.ok;
@@ -362,6 +374,21 @@ List<Map<String, dynamic>> _expectations(ArgResults options, Map<String, Pipelin
         'output': '',
         'severity': 'error',
         'message': "Expected text containing '$text'; got $texts",
+      });
+    }
+  }
+  final transcript = options['expect-transcript'] as String?;
+  if (transcript != null) {
+    final texts = [for (final r in results.values) if (r is TextOutput) r.text];
+    final best = texts.fold(double.infinity, (double best, t) => math.min(best, wordErrorRate(transcript, t)));
+    if (best > 0.25) {
+      findings.add({
+        'output': '',
+        'severity': 'error',
+        'message': texts.isEmpty
+            ? 'Expected a transcript; the pipeline produced no text'
+            : 'The transcript differs from the expected one in ${(best * 100).round()}% of its words: '
+                'expected "$transcript", got $texts',
       });
     }
   }

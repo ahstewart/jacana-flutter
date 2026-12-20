@@ -166,6 +166,67 @@ void main() {
       ? 'DeepLab fixture not present (python tool/fetch_fixtures.py)'
       : null);
 
+  group('speech', () {
+    const clip = 'test/fixtures/speech.wav';
+    const said = 'And so my fellow Americans, ask not what your country can do for you, '
+        'ask what you can do for your country.';
+
+    Future<Map<String, dynamic>> transcribe(String folder, String model, {List<String> more = const []}) async {
+      final (code, report) = await run([
+        'run', '--model', '.fixtures/$folder/$model', '--config', 'test/fixtures/${folder}_pipeline.json',
+        '--tokenizer', '.fixtures/$folder/tokenizer.json', '--audio', clip, '--expect-transcript', said, ...more, //
+      ]);
+      expect(code, ExitCode.ok, reason: jsonEncode(report));
+      expect(report['findings'], isEmpty);
+      return report;
+    }
+
+    String? missing(String folder, String model) =>
+        library == null || !File('.fixtures/$folder/$model').existsSync()
+            ? 'speech fixture not present (python tool/fetch_fixtures.py)'
+            : null;
+
+    test('Whisper with generation in the graph: mel spectrogram in, token IDs out', () async {
+      final report = await transcribe('whisper_tiny_en', 'whisper-tiny.en.tflite');
+      final text = ((report['results'] as Map)['transcript'] as Map)['text'] as String;
+      // Timestamp markers the model emits are not part of the transcript.
+      expect(text, isNot(contains('<|')));
+      expect(text, startsWith('And so'));
+    }, skip: missing('whisper_tiny_en', 'whisper-tiny.en.tflite'), timeout: const Timeout(Duration(minutes: 3)));
+
+    test('Whisper as encode / decode signatures: the engine runs the decoding loop', () async {
+      final report = await transcribe('whisper_litert', 'whisper_tiny_30s_i8.tflite', more: ['--trace']);
+      final decode = (report['trace'] as List).singleWhere((e) => e['stage'] == 'generate') as Map;
+      expect(decode['start_ids'], [50258, 50259, 50359, 50363]);
+    }, skip: missing('whisper_litert', 'whisper_tiny_30s_i8.tflite'), timeout: const Timeout(Duration(minutes: 3)));
+
+    test('Moonshine: raw waveform in, 11 s of speech through a 5 s window', () async {
+      final report = await transcribe('moonshine', 'moonshine_tiny_5s_i8.tflite', more: ['--trace']);
+      final windows = (report['trace'] as List).where((e) => e['stage'] == 'generate').length;
+      expect(windows, 3);
+    }, skip: missing('moonshine', 'moonshine_tiny_5s_i8.tflite'), timeout: const Timeout(Duration(minutes: 3)));
+
+    test('a wrong transcript fails the run', () async {
+      final (code, report) = await run([
+        'run', '--model', '.fixtures/moonshine/moonshine_tiny_5s_i8.tflite',
+        '--config', 'test/fixtures/moonshine_pipeline.json', '--tokenizer', '.fixtures/moonshine/tokenizer.json',
+        '--audio', clip, '--expect-transcript', 'The quick brown fox jumps over the lazy dog', //
+      ]);
+      expect(code, ExitCode.badOutput);
+      expect(((report['findings'] as List).single as Map)['message'], contains('differs from the expected one'));
+    }, skip: missing('moonshine', 'moonshine_tiny_5s_i8.tflite'), timeout: const Timeout(Duration(minutes: 3)));
+
+    test('inspect lists the signatures of a multi-signature model', () async {
+      final (code, report) = await run(['inspect', '--model', '.fixtures/moonshine/moonshine_tiny_5s_i8.tflite']);
+      expect(code, ExitCode.ok);
+      final signatures = report['signatures'] as Map;
+      expect(signatures.keys, containsAll(['encode', 'decode']));
+      final inputs = (signatures['decode'] as Map)['inputs'] as List;
+      expect(inputs.map((t) => t['name']), ['args_0', 'args_1', 'args_2']);
+      expect(inputs.map((t) => t['dtype']), ['float32', 'int32', 'float32']);
+    }, skip: missing('moonshine', 'moonshine_tiny_5s_i8.tflite'));
+  });
+
   test('usage errors', () async {
     final err = StringBuffer();
     expect(await runCli(['run', '--model', 'missing.tflite'], out: StringBuffer(), err: err), ExitCode.usage);

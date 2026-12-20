@@ -2,7 +2,7 @@
 // Do not edit: change pipeline_schema.py in the backend, run
 // `python export_contract.py`, then `dart run tool/generate_contract.dart`.
 
-const contractSchemaVersion = '1.1.0';
+const contractSchemaVersion = '1.2.0';
 
 const contractTasks = ['image_classification', 'object_detection', 'semantic_segmentation', 'text_generation', 'automatic_speech_recognition', 'image_to_text', 'text_to_image'];
 
@@ -20,6 +20,7 @@ const contractCoordinateFormats = ['normalized_ymin_xmin_ymax_xmax', 'normalized
 /// Step name -> the params it accepts.
 const contractPreprocessSteps = {
   'format': ['color_space', 'data_layout', 'target_dtype'],
+  'log_mel_spectrogram': ['hop_length', 'n_fft', 'sample_rate'],
   'normalize': ['color_space', 'mean', 'method', 'scale', 'shift', 'stddev', 'value'],
   'resample_audio': ['max_duration_s', 'normalize', 'target_sample_rate'],
   'resize_image': ['height', 'method', 'width'],
@@ -36,13 +37,13 @@ const contractPostprocessSteps = {
   'decode_segmentation_mask': ['argmax_axis', 'color_map', 'num_classes'],
   'decode_tokens': ['skip_special_tokens'],
   'filter_by_score': ['num_detections_tensor', 'score_tensor', 'threshold'],
-  'generate': ['do_sample', 'eos_token_id', 'max_new_tokens', 'mode', 'repetition_penalty', 'temperature'],
+  'generate': ['decoder_signature', 'decoder_start_token_ids', 'do_sample', 'eos_token_id', 'max_new_tokens', 'mode', 'repetition_penalty', 'temperature'],
   'map_labels': ['class_tensor', 'label_offset', 'labels_url', 'top_k'],
   'mediapipe_generate': ['max_tokens', 'model_type', 'random_seed', 'temperature', 'top_k', 'top_p'],
 };
 
 const contractPreprocessStepsByInputType = {
-  'audio': ['resample_audio'],
+  'audio': ['resample_audio', 'log_mel_spectrogram'],
   'image': ['resize_image', 'normalize', 'format'],
   'text': ['tokenize'],
 };
@@ -55,7 +56,7 @@ const contractPostprocessStepsByInterpretation = {
   'generated_image': ['decode_image'],
   'image_to_text': ['generate', 'decode_tokens'],
   'segmentation_mask': ['decode_segmentation_mask'],
-  'speech_recognition': ['ctc_decode'],
+  'speech_recognition': ['ctc_decode', 'generate', 'decode_tokens'],
   'text_generation': ['generate', 'decode_tokens', 'mediapipe_generate'],
 };
 

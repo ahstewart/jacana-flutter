@@ -42,3 +42,19 @@ abstract class TensorRuntime {
 
   void close();
 }
+
+/// A runtime whose model has more than one entry point (TFLite signatures),
+/// such as the `encode` and `decode` halves of a speech model.
+///
+/// The model's default entry point is the [TensorRuntime] itself; the others
+/// are reached by name.
+abstract interface class MultiSignatureRuntime {
+  /// The names of the model's signatures.
+  List<String> get signatureKeys;
+
+  /// The signature called [key] as a runtime of its own. Its inputs and
+  /// outputs are in the signature's declared order and carry the signature's
+  /// names (`args_0`, `output_0`, ...). It is owned by this runtime and closed
+  /// with it. Throws when the model has no such signature.
+  TensorRuntime signature(String key);
+}

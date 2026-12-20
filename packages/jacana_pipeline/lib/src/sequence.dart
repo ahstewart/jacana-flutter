@@ -77,3 +77,28 @@ String ctcGreedyDecode(
   }
   return (height: h, width: w, classes: argmaxRows(values, c));
 }
+
+/// Word error rate of [hypothesis] against [reference]: word-level edit
+/// distance divided by the number of reference words. Case and punctuation
+/// are ignored. 0 is a perfect transcript; it can exceed 1.
+double wordErrorRate(String reference, String hypothesis) {
+  List<String> words(String text) => text
+      .toLowerCase()
+      .replaceAll(RegExp(r"[^\p{L}\p{N}' ]+", unicode: true), ' ')
+      .split(' ')
+      .where((w) => w.isNotEmpty)
+      .toList();
+  final ref = words(reference), hyp = words(hypothesis);
+  if (ref.isEmpty) return hyp.isEmpty ? 0 : 1;
+  var previous = [for (var j = 0; j <= hyp.length; j++) j];
+  for (var i = 1; i <= ref.length; i++) {
+    final current = List<int>.filled(hyp.length + 1, i);
+    for (var j = 1; j <= hyp.length; j++) {
+      final substitution = previous[j - 1] + (ref[i - 1] == hyp[j - 1] ? 0 : 1);
+      final deletion = previous[j] + 1, insertion = current[j - 1] + 1;
+      current[j] = [substitution, deletion, insertion].reduce((a, b) => a < b ? a : b);
+    }
+    previous = current;
+  }
+  return previous.last / ref.length;
+}

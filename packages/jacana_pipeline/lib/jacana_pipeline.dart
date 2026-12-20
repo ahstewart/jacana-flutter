@@ -16,6 +16,7 @@ export 'src/errors.dart';
 export 'src/image_ops.dart';
 export 'src/invariants.dart';
 export 'src/labels.dart';
+export 'src/mel.dart';
 export 'src/outputs.dart';
 export 'src/runtime.dart';
 export 'src/sequence.dart';

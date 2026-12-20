@@ -18,11 +18,12 @@ class LiteRtException implements Exception {
 }
 
 /// A [TensorRuntime] on the LiteRT C library, for desktop and server use.
-class LiteRtRuntime implements TensorRuntime {
+class LiteRtRuntime implements TensorRuntime, MultiSignatureRuntime {
   final LiteRtBindings _api;
   Handle _model;
   Handle _interpreter;
   Handle _delegate;
+  final Map<String, _SignatureRuntime> _signatures = {};
 
   LiteRtRuntime._(this._api, this._model, this._interpreter, this._delegate);
 
@@ -225,7 +226,37 @@ class LiteRtRuntime implements TensorRuntime {
   }
 
   @override
+  List<String> get signatureKeys => !_api.hasSignatures
+      ? const []
+      : [
+          for (var i = 0; i < _api.SignatureCount(_handle); i++)
+            _api.SignatureKey(_handle, i).cast<Utf8>().toDartString(),
+        ];
+
+  @override
+  TensorRuntime signature(String key) {
+    final existing = _signatures[key];
+    if (existing != null) return existing;
+    if (!signatureKeys.contains(key)) {
+      throw LiteRtException("The model has no signature '$key'. Signatures: $signatureKeys");
+    }
+    final name = key.toNativeUtf8();
+    final runner = _api.SignatureRunner(_handle, name.cast());
+    calloc.free(name);
+    if (runner == nullptr) {
+      throw LiteRtException("LiteRT could not create a runner for signature '$key'");
+    }
+    _check(_api.SignatureAllocateTensors(runner), "allocate tensors for signature '$key'");
+    return _signatures[key] = _SignatureRuntime(this, key, runner);
+  }
+
+  @override
   void close() {
+    // Signature runners must go before the interpreter they belong to.
+    for (final signature in _signatures.values) {
+      _api.SignatureDelete(signature._runner);
+    }
+    _signatures.clear();
     if (_interpreter != nullptr) {
       _api.InterpreterDelete(_interpreter);
       _interpreter = nullptr;
@@ -240,4 +271,63 @@ class LiteRtRuntime implements TensorRuntime {
       _model = nullptr;
     }
   }
+}
+
+/// One signature of a model: the same tensors-in, tensors-out contract as the
+/// model's default entry point, addressed by the signature's own names.
+class _SignatureRuntime implements TensorRuntime {
+  final LiteRtRuntime _owner;
+  final String key;
+  final Handle _runner;
+  late final List<String> _inputNames = _names(_api.SignatureInputCount, _api.SignatureInputName);
+  late final List<String> _outputNames = _names(_api.SignatureOutputCount, _api.SignatureOutputName);
+
+  _SignatureRuntime(this._owner, this.key, this._runner);
+
+  LiteRtBindings get _api => _owner._api;
+
+  List<String> _names(int Function(Handle) count, Pointer<Char> Function(Handle, int) nameAt) =>
+      [for (var i = 0; i < count(_runner); i++) nameAt(_runner, i).cast<Utf8>().toDartString()];
+
+  Handle _tensor(String name, Handle Function(Handle, Pointer<Char>) lookup) {
+    final native = name.toNativeUtf8();
+    final tensor = lookup(_runner, native.cast());
+    calloc.free(native);
+    if (tensor == nullptr) {
+      throw LiteRtException("Signature '$key' has no tensor '$name'");
+    }
+    return tensor;
+  }
+
+  TensorInfo _named(String name, Handle tensor) {
+    final info = _owner._info(tensor);
+    return TensorInfo(name, info.shape, info.dtype, quant: info.quant);
+  }
+
+  @override
+  List<TensorInfo> get inputs =>
+      [for (final name in _inputNames) _named(name, _tensor(name, _api.SignatureInputTensor))];
+
+  @override
+  List<TensorInfo> get outputs =>
+      [for (final name in _outputNames) _named(name, _tensor(name, _api.SignatureOutputTensor))];
+
+  @override
+  List<Tensor> run(List<Tensor> inputs) {
+    _owner._handle; // throws when the owner has been closed
+    if (inputs.length != _inputNames.length) {
+      throw LiteRtException(
+        "Signature '$key' has ${_inputNames.length} inputs but ${inputs.length} were given",
+      );
+    }
+    for (final (i, name) in _inputNames.indexed) {
+      _owner._write(_tensor(name, _api.SignatureInputTensor), inputs[i]);
+    }
+    _owner._check(_api.SignatureInvoke(_runner), "run signature '$key'");
+    return [for (final name in _outputNames) _owner._read(_tensor(name, _api.SignatureOutputTensor))];
+  }
+
+  /// Closed with the runtime that owns it.
+  @override
+  void close() {}
 }

@@ -116,6 +116,43 @@ class LiteRtBindings {
   late final OptionsAddDelegate = library
       .lookupFunction<Void Function(Handle, Handle), void Function(Handle, Handle)>('TfLiteInterpreterOptionsAddDelegate');
 
+  /// Signatures (named entry points), when the library exports them.
+  bool get hasSignatures =>
+      library.providesSymbol('TfLiteInterpreterGetSignatureCount') &&
+      library.providesSymbol('TfLiteInterpreterGetSignatureRunner') &&
+      library.providesSymbol('TfLiteSignatureRunnerInvoke');
+
+  late final SignatureCount =
+      library.lookupFunction<Int32 Function(Handle), int Function(Handle)>('TfLiteInterpreterGetSignatureCount');
+  late final SignatureKey = library.lookupFunction<
+      Pointer<Char> Function(Handle, Int32),
+      Pointer<Char> Function(Handle, int)>('TfLiteInterpreterGetSignatureKey');
+  late final SignatureRunner = library.lookupFunction<
+      Handle Function(Handle, Pointer<Char>),
+      Handle Function(Handle, Pointer<Char>)>('TfLiteInterpreterGetSignatureRunner');
+  late final SignatureInputCount =
+      library.lookupFunction<Size Function(Handle), int Function(Handle)>('TfLiteSignatureRunnerGetInputCount');
+  late final SignatureInputName = library.lookupFunction<
+      Pointer<Char> Function(Handle, Int32),
+      Pointer<Char> Function(Handle, int)>('TfLiteSignatureRunnerGetInputName');
+  late final SignatureInputTensor = library.lookupFunction<
+      Handle Function(Handle, Pointer<Char>),
+      Handle Function(Handle, Pointer<Char>)>('TfLiteSignatureRunnerGetInputTensor');
+  late final SignatureOutputCount =
+      library.lookupFunction<Size Function(Handle), int Function(Handle)>('TfLiteSignatureRunnerGetOutputCount');
+  late final SignatureOutputName = library.lookupFunction<
+      Pointer<Char> Function(Handle, Int32),
+      Pointer<Char> Function(Handle, int)>('TfLiteSignatureRunnerGetOutputName');
+  late final SignatureOutputTensor = library.lookupFunction<
+      Handle Function(Handle, Pointer<Char>),
+      Handle Function(Handle, Pointer<Char>)>('TfLiteSignatureRunnerGetOutputTensor');
+  late final SignatureAllocateTensors =
+      library.lookupFunction<Int32 Function(Handle), int Function(Handle)>('TfLiteSignatureRunnerAllocateTensors');
+  late final SignatureInvoke =
+      library.lookupFunction<Int32 Function(Handle), int Function(Handle)>('TfLiteSignatureRunnerInvoke');
+  late final SignatureDelete =
+      library.lookupFunction<Void Function(Handle), void Function(Handle)>('TfLiteSignatureRunnerDelete');
+
   late final TensorType =
       library.lookupFunction<Int32 Function(Handle), int Function(Handle)>('TfLiteTensorType');
   late final TensorNumDims =

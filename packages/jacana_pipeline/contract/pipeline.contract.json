@@ -525,6 +525,28 @@
       "GenerateParams": {
         "additionalProperties": false,
         "properties": {
+          "decoder_signature": {
+            "default": "decode",
+            "description": "encoder_decoder only: name of the model signature that scores the next token.",
+            "title": "Decoder Signature",
+            "type": "string"
+          },
+          "decoder_start_token_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "encoder_decoder only: token IDs the decoder starts from. Whisper: <|startoftranscript|>, language, <|transcribe|>, <|notimestamps|>. Moonshine: the start token.",
+            "title": "Decoder Start Token Ids"
+          },
           "do_sample": {
             "default": false,
             "description": "If False, use greedy decoding (argmax). If True, use temperature sampling.",
@@ -553,10 +575,11 @@
           },
           "mode": {
             "default": "single_pass",
-            "description": "single_pass: model runs once and outputs the full sequence (seq2seq). autoregressive: decode loop, model runs repeatedly appending one token at a time (causal LM).",
+            "description": "single_pass: model runs once and outputs the full sequence (generation is inside the graph). autoregressive: decode loop, model runs repeatedly appending one token at a time (causal LM). encoder_decoder: the model's default entry point is the encoder; its output is fed to a second signature (decoder_signature) that is run in a loop, one token at a time (Whisper, Moonshine).",
             "enum": [
               "single_pass",
-              "autoregressive"
+              "autoregressive",
+              "encoder_decoder"
             ],
             "title": "Mode",
             "type": "string"
@@ -595,6 +618,53 @@
           "step"
         ],
         "title": "GenerateStep",
+        "type": "object"
+      },
+      "LogMelSpectrogramParams": {
+        "additionalProperties": false,
+        "description": "Whisper-style audio features: resample, Hann-windowed STFT, mel filterbank\n(Slaney), log10, clamp and scale. The number of mel bands and frames is\ntaken from the model's input tensor ([1, 80, 3000] = 80 bands, 30 s).",
+        "properties": {
+          "hop_length": {
+            "default": 160,
+            "description": "Samples between frames (Whisper: 160 = 10 ms).",
+            "exclusiveMinimum": 0,
+            "title": "Hop Length",
+            "type": "integer"
+          },
+          "n_fft": {
+            "default": 400,
+            "description": "STFT window length in samples (Whisper: 400 = 25 ms).",
+            "exclusiveMinimum": 0,
+            "title": "N Fft",
+            "type": "integer"
+          },
+          "sample_rate": {
+            "default": 16000,
+            "description": "Rate the audio is resampled to before analysis (Hz).",
+            "exclusiveMinimum": 0,
+            "title": "Sample Rate",
+            "type": "integer"
+          }
+        },
+        "title": "LogMelSpectrogramParams",
+        "type": "object"
+      },
+      "LogMelSpectrogramStep": {
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "$ref": "#/$defs/LogMelSpectrogramParams"
+          },
+          "step": {
+            "const": "log_mel_spectrogram",
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step"
+        ],
+        "title": "LogMelSpectrogramStep",
         "type": "object"
       },
       "MapLabelsParams": {
@@ -780,7 +850,7 @@
             "type": "string"
           },
           "schema_version": {
-            "default": "1.1.0",
+            "default": "1.2.0",
             "title": "Schema Version",
             "type": "string"
           },
@@ -1072,6 +1142,7 @@
               "discriminator": {
                 "mapping": {
                   "format": "#/$defs/FormatStep",
+                  "log_mel_spectrogram": "#/$defs/LogMelSpectrogramStep",
                   "normalize": "#/$defs/NormalizeStep",
                   "resample_audio": "#/$defs/ResampleAudioStep",
                   "resize_image": "#/$defs/ResizeImageStep",
@@ -1094,6 +1165,9 @@
                 },
                 {
                   "$ref": "#/$defs/ResampleAudioStep"
+                },
+                {
+                  "$ref": "#/$defs/LogMelSpectrogramStep"
                 }
               ]
             },
@@ -1415,6 +1489,8 @@
       "threshold"
     ],
     "generate": [
+      "decoder_signature",
+      "decoder_start_token_ids",
       "do_sample",
       "eos_token_id",
       "max_new_tokens",
@@ -1468,7 +1544,9 @@
       "decode_segmentation_mask"
     ],
     "speech_recognition": [
-      "ctc_decode"
+      "ctc_decode",
+      "generate",
+      "decode_tokens"
     ],
     "text_generation": [
       "generate",
@@ -1481,6 +1559,11 @@
       "color_space",
       "data_layout",
       "target_dtype"
+    ],
+    "log_mel_spectrogram": [
+      "hop_length",
+      "n_fft",
+      "sample_rate"
     ],
     "normalize": [
       "color_space",
@@ -1512,7 +1595,8 @@
   },
   "preprocess_steps_by_input_type": {
     "audio": [
-      "resample_audio"
+      "resample_audio",
+      "log_mel_spectrogram"
     ],
     "image": [
       "resize_image",
@@ -1534,14 +1618,15 @@
       "decode_segmentation_mask"
     ],
     "speech_recognition": [
-      "ctc_decode"
+      "ctc_decode",
+      "decode_tokens"
     ],
     "text_generation": [
       "decode_tokens",
       "mediapipe_generate"
     ]
   },
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "task_aliases": {
     "image_segmentation": "semantic_segmentation",
     "segmentation": "semantic_segmentation"

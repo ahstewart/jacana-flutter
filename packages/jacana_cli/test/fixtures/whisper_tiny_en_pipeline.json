@@ -1,0 +1,61 @@
+{
+  "metadata": [
+    {
+      "schema_version": "1.2.0",
+      "model_name": "Whisper tiny.en (generation in the graph)",
+      "model_version": "1",
+      "model_task": "automatic_speech_recognition",
+      "framework": "tflite"
+    }
+  ],
+  "inputs": [
+    {
+      "name": "serving_default_input_features:0",
+      "shape": [
+        1,
+        80,
+        3000
+      ],
+      "dtype": "float32"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "StatefulPartitionedCall:0",
+      "shape": [
+        1,
+        449
+      ],
+      "dtype": "int32"
+    }
+  ],
+  "preprocessing": [
+    {
+      "input_name": "serving_default_input_features:0",
+      "expects_type": "audio",
+      "steps": [
+        {
+          "step": "log_mel_spectrogram",
+          "params": {}
+        }
+      ]
+    }
+  ],
+  "postprocessing": [
+    {
+      "output_name": "transcript",
+      "interpretation": "speech_recognition",
+      "source_tensors": [
+        "StatefulPartitionedCall:0"
+      ],
+      "steps": [
+        {
+          "step": "decode_tokens",
+          "params": {
+            "skip_special_tokens": true
+          }
+        }
+      ]
+    }
+  ]
+}

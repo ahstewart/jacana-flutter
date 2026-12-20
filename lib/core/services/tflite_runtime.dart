@@ -1,7 +1,15 @@
+// tflite_flutter binds the C API's signature runners but has no Dart API for
+// them, so the bindings are used directly.
+// ignore_for_file: implementation_imports
+import 'dart:ffi' as ffi;
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:ffi/ffi.dart';
 import 'package:jacana_pipeline/jacana_pipeline.dart' as jp;
+import 'package:tflite_flutter/src/bindings/bindings.dart' show tfliteBinding;
+import 'package:tflite_flutter/src/bindings/tensorflow_lite_bindings_generated.dart'
+    show TfLiteInterpreter, TfLiteSignatureRunner, TfLiteTensor;
 import 'package:tflite_flutter/tflite_flutter.dart';
 
 /// Where a model comes from. Plain data, so it can be handed to the pipeline
@@ -36,10 +44,53 @@ class TfliteModelSource {
 /// XNNPACK delegate than without it, and the C API does not always apply it by
 /// default. If "Created TensorFlow Lite XNNPACK delegate for CPU" does not
 /// show up in the device log when a model loads, pass `xnnpack: true`.
-class TfliteFlutterRuntime implements jp.TensorRuntime {
+class TfliteFlutterRuntime implements jp.TensorRuntime, jp.MultiSignatureRuntime {
   final Interpreter _interpreter;
+  final Map<String, _SignatureRuntime> _signatures = {};
 
   TfliteFlutterRuntime._(this._interpreter);
+
+  ffi.Pointer<TfLiteInterpreter> get _native =>
+      ffi.Pointer<TfLiteInterpreter>.fromAddress(_interpreter.address);
+
+  /// Runs [body] against the signature part of the C API, which older
+  /// TensorFlow Lite builds do not export.
+  static T _withSignatureApi<T>(T Function() body) {
+    try {
+      return body();
+    } on ArgumentError catch (e) {
+      throw jp.PipelineException(
+        'model',
+        'This TensorFlow Lite build cannot call model signatures ($e)',
+      );
+    }
+  }
+
+  @override
+  List<String> get signatureKeys => _withSignatureApi(() => [
+    for (var i = 0; i < tfliteBinding.TfLiteInterpreterGetSignatureCount(_native); i++)
+      tfliteBinding.TfLiteInterpreterGetSignatureKey(_native, i).cast<Utf8>().toDartString(),
+  ]);
+
+  @override
+  jp.TensorRuntime signature(String key) {
+    final existing = _signatures[key];
+    if (existing != null) return existing;
+    if (!signatureKeys.contains(key)) {
+      throw jp.PipelineException(
+        'model',
+        "The model has no signature '$key'. Signatures: $signatureKeys",
+      );
+    }
+    final name = key.toNativeUtf8();
+    final runner = tfliteBinding.TfLiteInterpreterGetSignatureRunner(_native, name.cast());
+    calloc.free(name);
+    if (runner == ffi.nullptr ||
+        tfliteBinding.TfLiteSignatureRunnerAllocateTensors(runner) != 0) {
+      throw jp.PipelineException('model', "Could not prepare signature '$key'");
+    }
+    return _signatures[key] = _SignatureRuntime(key, runner);
+  }
 
   factory TfliteFlutterRuntime.open(TfliteModelSource source) {
     final options = InterpreterOptions()..threads = source.threads;
@@ -176,5 +227,77 @@ class TfliteFlutterRuntime implements jp.TensorRuntime {
   }
 
   @override
-  void close() => _interpreter.close();
+  void close() {
+    // Signature runners must go before the interpreter they belong to.
+    for (final signature in _signatures.values) {
+      tfliteBinding.TfLiteSignatureRunnerDelete(signature._runner);
+    }
+    _signatures.clear();
+    _interpreter.close();
+  }
+}
+
+/// One signature of a model, with tensors under the signature's own names.
+class _SignatureRuntime implements jp.TensorRuntime {
+  final String key;
+  final ffi.Pointer<TfLiteSignatureRunner> _runner;
+  late final List<String> _inputNames = [
+    for (var i = 0; i < tfliteBinding.TfLiteSignatureRunnerGetInputCount(_runner); i++)
+      tfliteBinding.TfLiteSignatureRunnerGetInputName(_runner, i).cast<Utf8>().toDartString(),
+  ];
+  late final List<String> _outputNames = [
+    for (var i = 0; i < tfliteBinding.TfLiteSignatureRunnerGetOutputCount(_runner); i++)
+      tfliteBinding.TfLiteSignatureRunnerGetOutputName(_runner, i).cast<Utf8>().toDartString(),
+  ];
+
+  _SignatureRuntime(this.key, this._runner);
+
+  Tensor _tensor(
+    String name,
+    ffi.Pointer<TfLiteTensor> Function(ffi.Pointer<TfLiteSignatureRunner>, ffi.Pointer<ffi.Char>) lookup,
+  ) {
+    final native = name.toNativeUtf8();
+    final tensor = lookup(_runner, native.cast());
+    calloc.free(native);
+    if (tensor == ffi.nullptr) {
+      throw jp.PipelineException('model', "Signature '$key' has no tensor '$name'");
+    }
+    return Tensor(tensor);
+  }
+
+  Tensor _input(String name) => _tensor(name, tfliteBinding.TfLiteSignatureRunnerGetInputTensor);
+
+  Tensor _output(String name) => _tensor(name, tfliteBinding.TfLiteSignatureRunnerGetOutputTensor);
+
+  static jp.TensorInfo _named(String name, Tensor tensor) {
+    final info = TfliteFlutterRuntime._info(tensor);
+    return jp.TensorInfo(name, info.shape, info.dtype, quant: info.quant);
+  }
+
+  @override
+  List<jp.TensorInfo> get inputs => [for (final name in _inputNames) _named(name, _input(name))];
+
+  @override
+  List<jp.TensorInfo> get outputs => [for (final name in _outputNames) _named(name, _output(name))];
+
+  @override
+  List<jp.Tensor> run(List<jp.Tensor> inputs) {
+    if (inputs.length != _inputNames.length) {
+      throw jp.PipelineException(
+        'model',
+        "Signature '$key' has ${_inputNames.length} inputs but ${inputs.length} were given",
+      );
+    }
+    for (final (i, name) in _inputNames.indexed) {
+      TfliteFlutterRuntime._write(_input(name), inputs[i]);
+    }
+    if (tfliteBinding.TfLiteSignatureRunnerInvoke(_runner) != 0) {
+      throw jp.PipelineException('model', "Signature '$key' failed to run");
+    }
+    return [for (final name in _outputNames) TfliteFlutterRuntime._read(_output(name))];
+  }
+
+  /// Closed with the runtime that owns it.
+  @override
+  void close() {}
 }

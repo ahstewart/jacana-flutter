@@ -1,0 +1,78 @@
+{
+  "metadata": [
+    {
+      "schema_version": "1.2.0",
+      "model_name": "Moonshine tiny (encode / decode signatures)",
+      "model_version": "1",
+      "model_task": "automatic_speech_recognition",
+      "framework": "tflite"
+    }
+  ],
+  "inputs": [
+    {
+      "name": "encode_args_0",
+      "shape": [
+        1,
+        80000
+      ],
+      "dtype": "float32"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "encode_output_0_output",
+      "shape": [
+        1,
+        207,
+        288
+      ],
+      "dtype": "float32"
+    }
+  ],
+  "preprocessing": [
+    {
+      "input_name": "encode_args_0",
+      "expects_type": "audio",
+      "steps": [
+        {
+          "step": "resample_audio",
+          "params": {
+            "target_sample_rate": 16000,
+            "max_duration_s": 5.0,
+            "normalize": false
+          }
+        }
+      ]
+    }
+  ],
+  "postprocessing": [
+    {
+      "output_name": "transcript",
+      "interpretation": "speech_recognition",
+      "source_tensors": [
+        "encode_output_0_output"
+      ],
+      "steps": [
+        {
+          "step": "generate",
+          "params": {
+            "mode": "encoder_decoder",
+            "decoder_signature": "decode",
+            "decoder_start_token_ids": [
+              1
+            ],
+            "eos_token_id": 2,
+            "max_new_tokens": 63,
+            "repetition_penalty": 1.0
+          }
+        },
+        {
+          "step": "decode_tokens",
+          "params": {
+            "skip_special_tokens": true
+          }
+        }
+      ]
+    }
+  ]
+}
